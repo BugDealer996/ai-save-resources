@@ -61,7 +61,7 @@
 
 ## 安装
 
-1. 从页面下载 `ai-save-resources-v8.zip` 并解压
+1. 从页面下载 `ai-save-resources-v9.zip` 并解压
 2. 打开 Chrome，访问 `chrome://extensions`
 3. 开启「开发者模式」
 4. 点击「加载已解压的扩展程序」，选择含 `manifest.json` 的文件夹
