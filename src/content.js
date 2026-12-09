@@ -42,6 +42,12 @@
   const recentUploads = new Map();
   const UPLOAD_DEDUPE_MS = 1500;
 
+  // "Continue" only has to cover the few milliseconds in which one user
+  // action is re-dispatched (fetch + XHR, framework events). Keeping it for
+  // the full 20s made every deliberate resend of the same prompt bypass the
+  // dialog. "Cancel" and "cache" keep the long 20s memo (see decisionMemo).
+  const CONTINUE_TTL_MS = 1000;
+
   function ctx() {
     const url = location.href;
     const site = (SITES && SITES.match(url)) || { id: 'unknown', name: 'AI' };
@@ -188,7 +194,12 @@
   }
 
   function remember(text, action) {
-    if (decisionMemo) decisionMemo.set(text, action);
+    if (!decisionMemo) return;
+    decisionMemo.set(
+      text,
+      action,
+      action === 'continue' ? CONTINUE_TTL_MS : undefined
+    );
   }
 
   async function handleDuplicate(text, info) {

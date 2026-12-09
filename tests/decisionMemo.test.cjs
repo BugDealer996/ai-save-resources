@@ -31,3 +31,14 @@ test('optimized prompt text gets its own memo entry', () => {
   assert.equal(memo.get('请问1+1等于几'), 'continue');
   assert.equal(memo.get('1+1等于几'), 'continue');
 });
+
+test('a per-decision TTL expires independently of the default window', async () => {
+  const memo = MOD.createMemo(20000, t => String(t));
+  memo.set('short', 'continue', 40);
+  memo.set('long', 'cancel');
+  assert.equal(memo.get('short'), 'continue');
+  assert.equal(memo.get('long'), 'cancel');
+  await new Promise(r => setTimeout(r, 60));
+  assert.equal(memo.get('short'), '', 'continue must not linger beyond one event burst');
+  assert.equal(memo.get('long'), 'cancel', 'cancel keeps the 20s window');
+});

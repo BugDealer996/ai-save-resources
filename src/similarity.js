@@ -198,22 +198,77 @@
    * 全被当成重复而拦截。用户明确要求「只有相似度 ≥90% 才拦截」。
    * 现在数字只是普通特征，参与整体打分，不再有任何一票命中的捷径。
    */
+  // English number words used by the same kind of arithmetic questions.
+  // Only single words are mapped: "one plus one" -> "1 plus 1". Longer forms
+  // like "twenty one" become 20 and 1, which still compares consistently
+  // between two phrasings of the same question.
+  var EN_NUMBER_WORDS = {
+    zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5',
+    six: '6', seven: '7', eight: '8', nine: '9', ten: '10',
+    eleven: '11', twelve: '12', thirteen: '13', fourteen: '14',
+    fifteen: '15', sixteen: '16', seventeen: '17', eighteen: '18',
+    nineteen: '19', twenty: '20', thirty: '30', forty: '40',
+    fifty: '50', sixty: '60', seventy: '70', eighty: '80', ninety: '90',
+    hundred: '100', thousand: '1000'
+  };
+  var EN_NUMBER_RE = new RegExp('\\b(' + Object.keys(EN_NUMBER_WORDS).join('|') + ')\\b', 'g');
+
   /**
-   * 数学/算式类提问的“意图签名”。
+   * English counterpart of the Chinese arithmetic intent below.
+   * "what is one plus one?" and "could you tell me the sum of one and one"
+   * share the same signature (a|1,1) even though their literal similarity is
+   * only ~0.16. A seeking verb, an operator and at least one number are all
+   * required, so ordinary English questions never enter this fast path.
+   */
+  function englishMathIntent(text) {
+    var s = String(text || '').toLowerCase();
+    var seeking = /\b(?:what(?:'s| is)?|how much is|how many|calculate|compute|evaluate|solve|find|result|equals?|equal to|sum|product|difference)\b/.test(s) ||
+      /[=＝]\s*[?？?]/.test(s);
+    if (!seeking) return null;
+
+    var withDigits = s.replace(EN_NUMBER_RE, function (w) { return EN_NUMBER_WORDS[w]; });
+    var nums = (withDigits.match(/\d+/g) || []).map(function (n) {
+      var v = parseInt(n, 10);
+      return isNaN(v) ? n : String(v);
+    });
+    if (!nums.length) return null;
+
+    // "and" alone is a weak addition hint (the sum of one and one), but must
+    // not turn "the difference between 5 and 2" into addition.
+    var add = /\+/.test(s) || /\b(?:plus|add|added|addition|sum|total|combined)\b/.test(s);
+    var sub = /-/.test(s) || /\b(?:minus|subtract|subtracted|subtraction|difference|less)\b/.test(s);
+    var mul = /[×*＊]/.test(s) || /\b(?:times|multiply|multiplied|multiplication|product)\b/.test(s);
+    var div = /[÷/／]/.test(s) || /\b(?:divided|divide|division|quotient)\b/.test(s);
+    var ops = (add ? 'a' : '') + (sub ? 's' : '') + (mul ? 'm' : '') + (div ? 'd' : '');
+    if (!ops && /\band\b/.test(s)) ops = 'a';
+    if (!ops) return null;
+
+    var uniq = [];
+    nums.forEach(function (n) { if (uniq.indexOf(n) < 0) uniq.push(n); });
+    uniq.sort(function (a, b) {
+      var na = Number(a), nb = Number(b);
+      return (isNaN(na) || isNaN(nb)) ? String(a).localeCompare(String(b)) : na - nb;
+    });
+    return ops + '|' + uniq.join(',');
+  }
+
+  /**
+   * 数学/算式类提问的“意图签名”（中文 + 英文）。
    *
    * 「1+1=?」「你知道1加上等于几吗？可以告诉我吗」这类换说法其实是同一个
    * 问题，但清洗后字面几乎不重合（「1 1」 vs 「你知道1加上等于几」），
-   * 纯字符相似度识别不了。这里提取三个稳定信号：
-   *   1. 是不是在“求结果”（=? / 等于几 / 是多少 / 答案…）
-   *   2. 用了哪种运算（加减乘除，含中文“加/加上”）
-   *   3. 参与的数字集合（去重排序，中文数字已归一）
+   * 纯字符相似度识别不了。英文同理：「what is 1+1?」与「what is the sum
+   * of one and one」。这里提取三个稳定信号：
+   *   1. 是不是在“求结果”（=? / 等于几 / what is / calculate…）
+   *   2. 用了哪种运算（加减乘除，含中文“加/加上”、英文 plus/sum/times）
+   *   3. 参与的数字集合（去重排序，中文数字与英文 number words 均归一）
    * 三者都一致才判等价，缺一不可——所以「2026年总结」和「2026年计划」
    * 「合同A-1」和「发票B-1」这类只有数字相同的文本不会被误伤。
    */
   function mathIntent(text) {
     var s = canonicalizeNumerals(String(text || ''));
     var seeking = /(?:[=＝]\s*[?？?])|等于几|等于多少|是几|是多少|结果是|答案|求出|求$|几[?？?]?$|多少[?？?]?$/.test(s);
-    if (!seeking) return null;
+    if (!seeking) return englishMathIntent(s);
     var ops = '';
     if (/[+＋]/.test(s) || /加/.test(s)) ops += 'a';
     if (/[-－﹣]/.test(s) || /减/.test(s)) ops += 's';

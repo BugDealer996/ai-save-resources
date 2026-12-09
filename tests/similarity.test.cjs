@@ -149,3 +149,21 @@ test('math intent does not over-block different calculations', () => {
   assert.equal(sim.mathIntent('2026年总结'), null, 'no seeking + operator => not math');
   assert.equal(sim.mathIntent('合同编号A-1'), null);
 });
+
+test('English math intent catches rephrased arithmetic questions', () => {
+  // Literal similarity is only ~0.16 here; the shared (operator, numbers)
+  // signature is what makes these the same question.
+  assert.ok(sim.coreMatch('what is 1+1?', 'what is the sum of one and one?') >= 0.9);
+  assert.ok(sim.coreMatch('what is one plus one?', 'could you please tell me what is the sum of one and one') >= 0.9);
+  assert.ok(sim.coreMatch('What is 12 times 3?', 'please calculate 12 multiplied by 3') >= 0.9);
+  const entries = [{ prompt: 'what is 1+1?' }];
+  assert.equal(sim.findCoreMatch('what is the sum of one and one?', entries, 0.9).entry, entries[0]);
+});
+
+test('English math intent does not over-block different calculations', () => {
+  assert.ok(sim.coreMatch('what is 1+1?', 'what is 1+2?') < 0.9, 'different operand');
+  assert.ok(sim.coreMatch('what is 1+1?', 'what is 1-1?') < 0.9, 'different operator');
+  assert.ok(sim.coreMatch('what is 1+1?', 'what is 12 times 3?') < 0.9, 'different operator and numbers');
+  assert.equal(sim.mathIntent('How do I sort a list in Python?'), null, 'no seeking + operator => not math');
+  assert.ok(sim.coreMatch('report 2026 page 1', 'invoice 2026 page 1') < 0.9);
+});

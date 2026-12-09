@@ -26,11 +26,15 @@
    */
   function createMemo(ttlMs, keyOf) {
     ttlMs = ttlMs || DEFAULT_TTL_MS;
-    var store = new Map(); // key -> { action, at }
+    var store = new Map(); // key -> { action, at, ttl }
 
     function key(text) {
       try { return keyOf ? keyOf(text) : String(text || ''); }
       catch (e) { return String(text || ''); }
+    }
+
+    function expired(rec, now) {
+      return now - rec.at > (rec.ttl || ttlMs);
     }
 
     /** Returns the remembered action for this content, or '' if none. */
@@ -39,24 +43,35 @@
       if (!k) return '';
       var rec = store.get(k);
       if (!rec) return '';
-      if (Date.now() - rec.at > ttlMs) {
+      if (expired(rec, Date.now())) {
         store.delete(k);
         return '';
       }
       return rec.action;
     }
 
-    function set(text, action) {
+    /**
+     * @param {String} text content key
+     * @param {String} action continue | cancel | cache
+     * @param {Number} [customTtlMs] per-decision lifetime. "continue" only
+     *        needs to cover one event burst; "cancel" must stay longer so a
+     *        stopped message is not re-opened by a framework re-dispatch.
+     */
+    function set(text, action, customTtlMs) {
       var k = key(text);
       if (!k) return;
-      store.set(k, { action: action, at: Date.now() });
+      store.set(k, {
+        action: action,
+        at: Date.now(),
+        ttl: customTtlMs > 0 ? customTtlMs : ttlMs
+      });
       if (store.size > 200) prune();
     }
 
     function prune() {
       var now = Date.now();
       store.forEach(function (rec, k) {
-        if (now - rec.at > ttlMs) store.delete(k);
+        if (expired(rec, now)) store.delete(k);
       });
     }
 
